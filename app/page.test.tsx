@@ -1,11 +1,37 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import App from './page';
 
 vi.mock('wagmi', () => ({
   useAccount: () => ({ address: undefined }),
   useChainId: () => 84532,
   useSwitchChain: () => ({ switchChain: vi.fn() }),
+  useReadContracts: () => ({
+    data: [
+      {
+        status: 'success',
+        result: [
+          'Test market question?',
+          1_000_000_000_000_000_000n,
+          2_000_000_000_000_000_000n,
+          false,
+          false,
+        ],
+      },
+    ],
+    isPending: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+}));
+
+vi.mock('@coinbase/onchainkit/transaction', () => ({
+  Transaction: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="ockTransaction-wrap">{children}</div>
+  ),
+  TransactionButton: ({ text }: { text?: React.ReactNode }) => (
+    <button type="button">{text}</button>
+  ),
+  TransactionStatus: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
 }));
 
 vi.mock('@coinbase/onchainkit', () => ({
@@ -33,8 +59,12 @@ describe('App (empty POD_MARKETS)', () => {
     vi.resetModules();
   });
 
-  it('renders the setup checklist when POD_MARKETS is empty', () => {
-    render(<App />);
+  it('renders the setup checklist when POD_MARKETS is empty', async () => {
+    vi.doMock('@/lib/podConfig', () => ({
+      POD_MARKETS: [],
+    }));
+    const { default: AppEmpty } = await import('./page');
+    render(<AppEmpty />);
     expect(screen.getByText('🔮 Prediction Market Aggregator')).toBeInTheDocument();
     expect(screen.getByText(/isn't wired up yet/)).toBeInTheDocument();
     expect(screen.getByText('lib/podConfig.ts')).toBeInTheDocument();
@@ -66,7 +96,8 @@ describe('App (with POD_MARKETS entries)', () => {
     const { default: AppWithMarkets } = await import('./page');
     render(<AppWithMarkets />);
 
-    expect(screen.getAllByText('MarketCard not implemented yet')).toHaveLength(2);
+    expect(screen.queryByText('MarketCard not implemented yet')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Test market question?')).toHaveLength(2);
     expect(screen.getByText(/TestAlice/)).toBeInTheDocument();
     expect(screen.getByText(/TestBob/)).toBeInTheDocument();
   });
